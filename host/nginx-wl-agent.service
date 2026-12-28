@@ -1,0 +1,12 @@
+[Unit]
+Description=nginx whitelist UI host agent
+After=nginx.service
+# Start before Docker so /run/nginx-wl exists with the right permissions
+Before=docker.service
+
+[Service]
+ExecStart=/usr/local/sbin/nginx-wl-agent.sh
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

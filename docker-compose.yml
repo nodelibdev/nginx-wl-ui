@@ -1,0 +1,19 @@
+services:
+  nginx-wl-ui:
+    image: ghcr.io/nodelibdev/nginx-wl-ui:latest
+    # uid of "node" in the image : gid of the "nginxwl" group on the host
+    user: "1000:2001"
+    environment:
+      API_TOKEN: ${API_TOKEN}
+      APP_PREFIX: ${APP_PREFIX:-}
+      WL_FILE: /data/whitelist/3rd-wl-ip
+      BACKUP_DIR: /backups
+      BRIDGE_DIR: /bridge
+    volumes:
+      # Mount the whole directory so atomic writes (temp file + rename) work
+      - /etc/nginx/whitelist:/data/whitelist
+      - /var/lib/nginx-wl-ui/backups:/backups
+      - /run/nginx-wl:/bridge
+    ports:
+      - "127.0.0.1:3005:3000"
+    restart: unless-stopped

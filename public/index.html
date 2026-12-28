@@ -1,0 +1,553 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nginx-wl-ui</title>
+<style>
+  :root {
+    --bg: #070a07;
+    --panel: #0d120d;
+    --panel-2: #111811;
+    --border: #1e2b1e;
+    --fg: #c9d4c5;
+    --dim: #5e6e5a;
+    --green: #4ade80;
+    --green-dim: #1f6b3a;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --cyan: #67e8f9;
+    --font: "JetBrains Mono", "Fira Code", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    min-height: 100%;
+    background: radial-gradient(ellipse at top, #0c140c 0%, var(--bg) 60%);
+    color: var(--fg);
+    font: 14px/1.6 var(--font);
+  }
+
+  /* Subtle CRT scanlines */
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(to bottom, rgba(255,255,255,.015) 0 1px, transparent 1px 3px);
+  }
+
+  .window {
+    max-width: 980px;
+    margin: 2.5rem auto;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--panel);
+    box-shadow: 0 0 0 1px #000, 0 20px 60px rgba(0,0,0,.6), 0 0 40px rgba(74,222,128,.05);
+    overflow: hidden;
+  }
+
+  .titlebar {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .6rem .9rem;
+    background: var(--panel-2);
+    border-bottom: 1px solid var(--border);
+    user-select: none;
+  }
+  .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .dot.r { background: #ff5f57; } .dot.y { background: #febc2e; } .dot.g { background: #28c840; }
+  .titlebar .title { flex: 1; text-align: center; color: var(--dim); font-size: 12px; margin-right: 48px; }
+
+  .content { padding: 1.2rem 1.4rem 1rem; }
+
+  .banner { color: var(--green); white-space: pre; font-size: 12px; line-height: 1.25; margin: 0 0 .4rem; opacity: .9; }
+  .muted { color: var(--dim); }
+  .prompt { color: var(--green); }
+  .prompt .path { color: var(--cyan); }
+  .section { margin-top: 1.1rem; }
+  .line { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+
+  input {
+    font: inherit;
+    color: var(--fg);
+    background: transparent;
+    border: none;
+    border-bottom: 1px dashed var(--green-dim);
+    padding: .1rem .2rem;
+    outline: none;
+    caret-color: var(--green);
+    min-width: 0;
+  }
+  input:focus { border-bottom-color: var(--green); }
+  input::placeholder { color: #3d4a3a; }
+  #ip { width: 15rem; }
+  #note { flex: 1; min-width: 10rem; }
+  #grep { width: 16rem; }
+
+  .btn {
+    font: inherit;
+    color: var(--green);
+    background: transparent;
+    border: 1px solid var(--green-dim);
+    border-radius: 4px;
+    padding: .15rem .7rem;
+    cursor: pointer;
+    transition: background .12s, color .12s, border-color .12s;
+  }
+  .btn:hover { background: var(--green); color: var(--bg); border-color: var(--green); }
+  .btn.warn { color: var(--amber); border-color: #6b5314; }
+  .btn.warn:hover { background: var(--amber); color: var(--bg); }
+  .btn.danger { color: var(--red); border-color: #6b2525; }
+  .btn.danger:hover, .btn.armed { background: var(--red); color: var(--bg); border-color: var(--red); }
+  .btn:disabled { opacity: .4; cursor: wait; }
+  .btn.small { padding: 0 .5rem; font-size: 12px; }
+
+  table { width: 100%; border-collapse: collapse; margin-top: .5rem; }
+  th, td { text-align: left; padding: .25rem .6rem; vertical-align: middle; }
+  th { color: var(--dim); font-weight: normal; border-bottom: 1px solid var(--border); font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+  tbody tr:hover { background: rgba(74,222,128,.05); }
+  td.ln { color: #3d4a3a; width: 3rem; text-align: right; user-select: none; }
+  td.ip { color: var(--fg); white-space: nowrap; }
+  td.val { color: var(--amber); width: 3rem; }
+  td.note { color: var(--dim); }
+  td.act { width: 6rem; text-align: right; }
+  .empty { color: var(--dim); padding: .8rem .6rem; }
+
+  .console {
+    margin-top: .5rem;
+    height: 220px;
+    overflow-y: auto;
+    background: #050805;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: .6rem .8rem;
+    font-size: 13px;
+  }
+  .log { white-space: pre-wrap; word-break: break-word; }
+  .log .ts { color: #3d4a3a; }
+  .log.cmd { color: var(--cyan); }
+  .log.ok { color: var(--green); }
+  .log.err { color: var(--red); }
+  .log.warn { color: var(--amber); }
+  .log.info { color: var(--fg); }
+
+  .cursor {
+    display: inline-block;
+    width: .6em;
+    height: 1.1em;
+    background: var(--green);
+    vertical-align: text-bottom;
+    animation: blink 1s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  .statusbar {
+    display: flex;
+    gap: 1.2rem;
+    padding: .35rem .9rem;
+    background: var(--green-dim);
+    color: #d9ffe6;
+    font-size: 12px;
+  }
+  .statusbar .mode { background: var(--green); color: var(--bg); padding: 0 .5rem; margin-left: -.9rem; font-weight: bold; }
+  .statusbar .spacer { flex: 1; }
+  .statusbar .pending { color: var(--amber); font-weight: bold; }
+
+  .hidden { display: none !important; }
+
+  .login { padding: 2rem 0 1rem; }
+  .login form { margin: .6rem 0; }
+  #tokenInput { width: 22rem; }
+
+  @media (max-width: 700px) {
+    .window { margin: 0; border-radius: 0; }
+    .banner { display: none; }
+    #ip, #grep, #tokenInput { width: 100%; }
+    td.ln, td.val { display: none; }
+  }
+
+  /* Icon buttons */
+  .btn { display: inline-flex; align-items: center; gap: .4rem; }
+  .btn svg { width: 14px; height: 14px; flex: none; }
+  .btn.small svg { width: 12px; height: 12px; }
+  .icon { display: inline-flex; }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .btn.spin svg { animation: spin .8s linear infinite; }
+</style>
+</head>
+<body>
+<div class="window">
+  <div class="titlebar">
+    <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+    <span class="title">nginx-wl-ui</span>
+  </div>
+
+  <div class="content">
+<pre class="banner">
+ _ __   __ _(_)_ __ __  __     __      _
+| '_ \ / _` | | '_ \\ \/ /____\ \ /\ / / |
+| | | | (_| | | | | |>  <_____\ V  V /| |
+|_| |_|\__, |_|_| |_/_/\_\     \_/\_/ |_|
+       |___/        ip whitelist manager
+</pre>
+
+    <!-- Login screen -->
+    <div id="login" class="login hidden">
+      <div class="muted"># Authentication required</div>
+      <form id="loginForm" class="line">
+        <span class="prompt">admin@nginx-wl<span class="muted">:</span><span class="path">~</span>$</span>
+        <span>export API_TOKEN=</span>
+        <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="paste token and press Enter">
+      </form>
+      <div class="muted"># Token is kept in this tab only (sessionStorage)</div>
+    </div>
+
+    <!-- Main app -->
+    <div id="app" class="hidden">
+      <div class="section">
+        <div class="line">
+          <span class="prompt">admin@nginx-wl<span class="muted">:</span><span class="path">~</span>$</span>
+          <span>cat 3rd-wl-ip | grep</span>
+          <input id="grep" placeholder="filter ip or note  (press /)" spellcheck="false" autocomplete="off">
+        </div>
+        <table>
+          <thead><tr><th>#</th><th>ip / cidr</th><th>val</th><th>note</th><th></th></tr></thead>
+          <tbody id="list"></tbody>
+        </table>
+      </div>
+
+      <div class="section">
+        <form id="addForm" class="line">
+          <span class="prompt">admin@nginx-wl<span class="muted">:</span><span class="path">~</span>$</span>
+          <span>wl add</span>
+          <input id="ip" placeholder="10.0.0.0/24" required spellcheck="false" autocomplete="off">
+          <span class="muted">#</span>
+          <input id="note" placeholder="note (optional)" spellcheck="false" autocomplete="off">
+          <button class="btn" type="submit" title="wl add"><span class="icon" data-icon="plus"></span>add</button>
+        </form>
+      </div>
+
+      <div class="section">
+        <div class="line">
+          <span class="prompt">admin@nginx-wl<span class="muted">:</span><span class="path">~</span>$</span>
+          <button class="btn" id="testBtn" title="nginx -t">
+            <span class="icon" data-icon="check"></span>Test Config
+          </button>
+          <button class="btn warn" id="reloadBtn" title="nginx -s reload">
+            <span class="icon" data-icon="reload"></span>Reload Nginx
+          </button>
+          <button class="btn danger" id="logoutBtn" title="logout">
+            <span class="icon" data-icon="logout"></span>Logout
+          </button>
+        </div>
+        <div id="console" class="console"></div>
+        <div class="muted" style="margin-top:.3rem"><span class="cursor"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="statusbar">
+    <span class="mode">WL</span>
+    <span id="sbApi">api: —</span>
+    <span id="sbCount">0 entries</span>
+    <span class="spacer"></span>
+    <span id="sbPending" class="pending hidden">● reload pending</span>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+// Inline SVG icons (Lucide-style strokes); constant strings, safe to use with innerHTML
+const svg = (p) =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ` +
+  `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+
+const ICONS = {
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  trash: svg('<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/>'),
+  check: svg('<circle cx="12" cy="12" r="9"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>'),
+  reload: svg('<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>'),
+  logout: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/>'),
+};
+
+// Fill static <span data-icon="..."> placeholders
+document.querySelectorAll('[data-icon]').forEach((el) => {
+  el.innerHTML = ICONS[el.dataset.icon] || '';
+});
+
+let token = sessionStorage.getItem('wl-token') || '';
+let apiBase = null;
+let entries = [];
+let pendingReload = false;
+
+/* ---------- helpers ---------- */
+
+function ts() {
+  return new Date().toLocaleTimeString('en-GB');
+}
+
+// Append a line to the console; textContent only, never innerHTML
+function log(text, kind = 'info') {
+  const line = document.createElement('div');
+  line.className = 'log ' + kind;
+  const t = document.createElement('span');
+  t.className = 'ts';
+  t.textContent = '[' + ts() + '] ';
+  const m = document.createElement('span');
+  m.textContent = text;
+  line.append(t, m);
+  const c = $('#console');
+  c.append(line);
+  c.scrollTop = c.scrollHeight;
+}
+
+function setPending(v) {
+  pendingReload = v;
+  $('#sbPending').classList.toggle('hidden', !v);
+}
+
+function errText(j) {
+  const msg = Array.isArray(j.message) ? j.message.join(', ') : (j.message || 'Error');
+  return msg + (j.output ? '\n' + j.output : '');
+}
+
+// Disable all buttons while a request is running
+async function busy(fn) {
+  const btns = document.querySelectorAll('.btn');
+  btns.forEach((b) => (b.disabled = true));
+  try { return await fn(); }
+  finally { btns.forEach((b) => (b.disabled = false)); }
+}
+
+/* ---------- API ---------- */
+
+// Resolve the API base from config.json (relative URL, so it works under any prefix)
+async function getApiBase() {
+  if (apiBase !== null) return apiBase;
+  const cfg = await fetch('config.json', { cache: 'no-store' })
+    .then((r) => (r.ok ? r.json() : {}))
+    .catch(() => ({}));
+  const p = String(cfg.prefix || '').replace(/^\/+|\/+$/g, '');
+  apiBase = p ? `/${p}/api` : '/api';
+  $('#sbApi').textContent = 'api: ' + apiBase;
+  return apiBase;
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch((await getApiBase()) + path, {
+    ...opts,
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+  });
+  const j = await res.json().catch(() => ({}));
+  if (res.status === 401) showLogin('Invalid or expired token');
+  return { res, j };
+}
+
+/* ---------- auth ---------- */
+
+function showLogin(reason) {
+  token = '';
+  sessionStorage.removeItem('wl-token');
+  $('#app').classList.add('hidden');
+  $('#login').classList.remove('hidden');
+  if (reason) log(reason, 'err');
+  $('#tokenInput').value = '';
+  $('#tokenInput').focus();
+}
+
+function showApp() {
+  $('#login').classList.add('hidden');
+  $('#app').classList.remove('hidden');
+}
+
+$('#loginForm').onsubmit = async (e) => {
+  e.preventDefault();
+  token = $('#tokenInput').value.trim();
+  if (!token) return;
+  sessionStorage.setItem('wl-token', token);
+  showApp();
+  log('$ export API_TOKEN=********', 'cmd');
+  await load();
+};
+
+$('#logoutBtn').onclick = () => {
+  log('$ logout', 'cmd');
+  showLogin();
+};
+
+/* ---------- list ---------- */
+
+async function load() {
+  const { res, j } = await api('/entries');
+  if (!res.ok) {
+    if (res.status !== 401) log(errText(j), 'err');
+    return;
+  }
+  entries = j;
+  render();
+}
+
+function render() {
+  const q = $('#grep').value.trim().toLowerCase();
+  const rows = entries
+    .map((r, i) => ({ ...r, ln: i + 1 }))
+    .filter((r) => !q || r.ip.toLowerCase().includes(q) || (r.note || '').toLowerCase().includes(q));
+
+  const tb = $('#list');
+  tb.replaceChildren();
+
+  if (!rows.length) {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.colSpan = 5;
+    td.className = 'empty';
+    td.textContent = q ? `grep: no match for "${q}"` : '# whitelist is empty';
+    tr.append(td);
+    tb.append(tr);
+  }
+
+  for (const r of rows) {
+    const tr = document.createElement('tr');
+    const cells = [
+      ['ln', String(r.ln)],
+      ['ip', r.ip],
+      ['val', r.value + ';'],
+      ['note', r.note ? '# ' + r.note : ''],
+    ];
+    for (const [cls, text] of cells) {
+      const td = document.createElement('td');
+      td.className = cls;
+      td.textContent = text;
+      tr.append(td);
+    }
+
+    // Two-step delete: first click arms, second click (within 3s) confirms
+    const td = document.createElement('td');
+    td.className = 'act';
+    const b = document.createElement('button');
+    b.className = 'btn danger small';
+    b.title = `wl rm ${r.ip}`;
+    b.innerHTML = ICONS.trash;
+    const label = document.createElement('span');
+    label.textContent = 'rm';
+    b.append(label);
+    let timer = null;
+    b.onclick = () => {
+      if (b.classList.contains('armed')) {
+        clearTimeout(timer);
+        remove(r.ip);
+        return;
+      }
+      b.classList.add('armed');
+      label.textContent = 'confirm?';
+      timer = setTimeout(() => {
+        b.classList.remove('armed');
+        label.textContent = 'rm';
+      }, 3000);
+    };
+    td.append(b);
+    tr.append(td);
+    tb.append(tr);
+  }
+
+  const total = entries.length;
+  $('#sbCount').textContent = q ? `${rows.length}/${total} entries` : `${total} entries`;
+}
+
+$('#grep').oninput = render;
+
+/* ---------- actions ---------- */
+
+$('#addForm').onsubmit = (e) => {
+  e.preventDefault();
+  const ip = $('#ip').value.trim();
+  const note = $('#note').value.trim();
+  busy(async () => {
+    log(`$ wl add ${ip}${note ? '  # ' + note : ''}`, 'cmd');
+    const { res, j } = await api('/entries', { method: 'POST', body: JSON.stringify({ ip, note }) });
+    if (res.ok) {
+      log(j.output, 'ok');
+      log(`added ${ip} — run "nginx -s reload" to apply`, 'warn');
+      setPending(true);
+      $('#addForm').reset();
+      $('#ip').focus();
+    } else if (res.status !== 401) {
+      log(errText(j), 'err');
+    }
+    await load();
+  });
+};
+
+function remove(ip) {
+  busy(async () => {
+    log(`$ wl rm ${ip}`, 'cmd');
+    const { res, j } = await api('/entries?ip=' + encodeURIComponent(ip), { method: 'DELETE' });
+    if (res.ok) {
+      log(j.output, 'ok');
+      log(`removed ${ip} — run "nginx -s reload" to apply`, 'warn');
+      setPending(true);
+    } else if (res.status !== 401) {
+      log(errText(j), 'err');
+    }
+    await load();
+  });
+}
+
+$('#testBtn').onclick = () => busy(async () => {
+  log('$ nginx -t', 'cmd');
+  const { res, j } = await api('/test', { method: 'POST' });
+  if (res.status === 401) return;
+  log(res.ok ? j.output : errText(j), res.ok && j.ok ? 'ok' : 'err');
+});
+
+$('#reloadBtn').onclick = () => busy(async () => {
+  const btn = $('#reloadBtn');
+  btn.classList.add('spin');
+  try {
+    log('$ nginx -t && nginx -s reload', 'cmd');
+    const { res, j } = await api('/reload', { method: 'POST' });
+    if (res.status === 401) return;
+    const ok = res.ok && j.ok;
+    log(res.ok ? j.output : errText(j), ok ? 'ok' : 'err');
+    if (ok) setPending(false);
+  } finally {
+    btn.classList.remove('spin');
+  }
+});
+
+/* ---------- keyboard ---------- */
+
+// "/" focuses the grep filter, Esc clears it
+document.addEventListener('keydown', (e) => {
+  const inInput = ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName);
+  if (e.key === '/' && !inInput && !$('#app').classList.contains('hidden')) {
+    e.preventDefault();
+    $('#grep').focus();
+  }
+  if (e.key === 'Escape' && document.activeElement === $('#grep')) {
+    $('#grep').value = '';
+    render();
+    $('#grep').blur();
+  }
+});
+
+/* ---------- boot ---------- */
+
+(async () => {
+  await getApiBase();
+  log('nginx-wl-ui ready. Type "/" to filter.', 'info');
+  if (token) {
+    showApp();
+    await load();
+  } else {
+    showLogin();
+  }
+})();
+</script>
+</body>
+</html>
