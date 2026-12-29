@@ -3,6 +3,7 @@ services:
     image: ghcr.io/nodelibdev/nginx-wl-ui:latest
     # uid of "node" in the image : gid of the "nginxwl" group on the host
     user: "1000:2001"
+    container_name: nginx-wl
     environment:
       API_TOKEN: ${API_TOKEN}
       APP_PREFIX: ${APP_PREFIX:-}
