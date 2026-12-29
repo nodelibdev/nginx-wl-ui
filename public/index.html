@@ -178,6 +178,37 @@
 
   @keyframes spin { to { transform: rotate(360deg); } }
   .btn.spin svg { animation: spin .8s linear infinite; }
+
+  /* Scrollable whitelist table with sticky header */
+  .table-wrap {
+    margin-top: .5rem;
+    max-height: min(55vh, 520px);
+    overflow-y: auto;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #050805;
+  }
+  .table-wrap table { margin-top: 0; }
+  .table-wrap thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--panel-2);
+  }
+
+  /* Console is less tall now that the table sits below it */
+  .console { height: 160px; }
+
+  /* Terminal-style scrollbars */
+  .table-wrap, .console { scrollbar-width: thin; scrollbar-color: var(--green-dim) transparent; }
+  .table-wrap::-webkit-scrollbar, .console::-webkit-scrollbar { width: 8px; }
+  .table-wrap::-webkit-scrollbar-thumb, .console::-webkit-scrollbar-thumb {
+    background: var(--green-dim);
+    border-radius: 4px;
+  }
+  .table-wrap::-webkit-scrollbar-thumb:hover, .console::-webkit-scrollbar-thumb:hover {
+    background: var(--green);
+  }
 </style>
 </head>
 <body>
@@ -209,18 +240,7 @@
 
     <!-- Main app -->
     <div id="app" class="hidden">
-      <div class="section">
-        <div class="line">
-          <span class="prompt">admin@nginx-wl<span class="muted">:</span><span class="path">~</span>$</span>
-          <span>cat 3rd-wl-ip | grep</span>
-          <input id="grep" placeholder="filter ip or note  (press /)" spellcheck="false" autocomplete="off">
-        </div>
-        <table>
-          <thead><tr><th>#</th><th>ip / cidr</th><th>val</th><th>note</th><th></th></tr></thead>
-          <tbody id="list"></tbody>
-        </table>
-      </div>
-
+      <!-- 1. Add entry -->
       <div class="section">
         <form id="addForm" class="line">
           <span class="prompt">admin@nginx-wl<span class="muted">:</span><span class="path">~</span>$</span>
@@ -232,6 +252,7 @@
         </form>
       </div>
 
+      <!-- 2. Actions + console output -->
       <div class="section">
         <div class="line">
           <span class="prompt">admin@nginx-wl<span class="muted">:</span><span class="path">~</span>$</span>
@@ -246,7 +267,21 @@
           </button>
         </div>
         <div id="console" class="console"></div>
-        <div class="muted" style="margin-top:.3rem"><span class="cursor"></span></div>
+      </div>
+
+      <!-- 3. Whitelist table -->
+      <div class="section">
+        <div class="line">
+          <span class="prompt">admin@nginx-wl<span class="muted">:</span><span class="path">~</span>$</span>
+          <span>cat 3rd-wl-ip | grep</span>
+          <input id="grep" placeholder="filter ip or note  (press /)" spellcheck="false" autocomplete="off">
+        </div>
+        <div id="tableWrap" class="table-wrap">
+          <table>
+            <thead><tr><th>#</th><th>ip / cidr</th><th>val</th><th>note</th><th></th></tr></thead>
+            <tbody id="list"></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>
